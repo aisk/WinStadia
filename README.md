@@ -1,6 +1,6 @@
 # WinStadia
 
-Makes a Google Stadia controller (with the Bluetooth firmware) show up as an Xbox controller on Windows, over USB and Bluetooth. It was built for miHoYo games, which ignore the controller or get its buttons wrong, but anything that speaks XInput benefits.
+Makes a Google Stadia controller (with the Bluetooth firmware) show up as an Xbox controller or a DualShock 4 on Windows, over USB and Bluetooth. It was built for miHoYo games, which ignore the controller or get its buttons wrong, but anything that speaks XInput benefits.
 
 It is a UMDF driver. No kernel code, no test signing mode, no background process. The usual route to XInput is a virtual controller from a kernel bus driver, which individuals cannot sign, and ViGEmBus, the one everybody used, is no longer maintained.
 
@@ -8,26 +8,29 @@ It is a UMDF driver. No kernel code, no test signing mode, no background process
 
 Xbox controllers on Bluetooth are HID gamepads, and the inbox filter driver xinputhid on top of their HID stack turns them into XInput devices. WinStadia is a HID transport minidriver at the bottom of the Stadia controller's HID stack. It presents the IDs, report descriptor and reports of an Xbox One S controller on Bluetooth, and its INF puts xinputhid on top, the way Microsoft's INF does for the real thing. Rumble travels the other way.
 
+The DualShock 4 build presents a DualShock 4 on USB instead, with nothing on top. Games and Steam talk to it as raw HID.
+
 On USB it replaces hidusb and talks to the interrupt endpoints through WinUSB. On Bluetooth it sits on top of the inbox HID over GATT driver and reads input reports from it the way the HID class driver would. Rumble goes around that driver, through the private Bluetooth interface it uses itself.
 
-| Stadia | Xbox |
-|---|---|
-| A, B, X, Y | same |
-| L1, R1 | LB, RB |
-| L2, R2 | LT, RT |
-| stick clicks | same |
-| Options (left) | View |
-| Menu (right) | Menu |
-| Stadia | Xbox button |
-| Capture, Assistant | unmapped |
+| Stadia | Xbox | DualShock 4 |
+|---|---|---|
+| A, B, X, Y | same | Cross, Circle, Square, Triangle |
+| L1, R1 | LB, RB | L1, R1 |
+| L2, R2 | LT, RT | L2, R2 |
+| stick clicks | same | L3, R3 |
+| Options (left) | View | Share |
+| Menu (right) | Menu | Options |
+| Stadia | Xbox button | PS |
+| Capture | unmapped | touchpad click |
+| Assistant | unmapped | unmapped |
 
 ## Limits
 
 - The report format xinputhid expects is undocumented. WinStadia copies a real controller, and a Windows update could break that.
 - Rumble over Bluetooth calls a private Windows interface by vtable slot, recovered on build 26200 and seen working on 26220 and 26300. A Windows update could break that too; the cable is unaffected.
-- Everything sees an Xbox controller, including Steam Input, browsers and Google's web tool for switching firmware. Uninstall before using that.
-- Capture and Assistant have no counterpart in XInput.
-- Games see an ordinary Xbox controller, with no kernel code or injection involved. What anti-cheat makes of it is still not guaranteed.
+- Everything sees the presented controller, including Steam Input, browsers and Google's web tool for switching firmware. Uninstall before using that.
+- Capture and Assistant have no counterpart in XInput. The DualShock 4 has no motion sensors, touchpad or light bar.
+- Games see an ordinary controller, with no kernel code or injection involved. What anti-cheat makes of it is still not guaranteed.
 - 64-bit Windows 11 only.
 
 ## Install
@@ -37,6 +40,8 @@ Download `WinStadia.zip` from the [releases](https://github.com/aisk/WinStadia/r
 ```powershell
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
+
+It installs the Xbox build. `install.ps1 -Pad DualShock4` installs the DualShock 4 build instead. The two conflict, so installing one removes the other.
 
 It elevates itself and needs no reboot. The package is signed during the install, with a certificate made on the spot that only this machine trusts and whose private key is deleted right after. If something holds the controller open, the driver cannot take over. Replug the controller then, or over Bluetooth switch Bluetooth off and on. If that is not enough, restart Windows.
 
@@ -57,7 +62,7 @@ powershell -ExecutionPolicy Bypass -File driver\install.ps1
 
 `status.ps1` sits next to the installer, in `driver` in a checkout. It reads the driver's state through a vendor feature report. That covers whether input arrives, whether the last rumble write failed and the last NTSTATUS from the side facing the controller, and over USB how often the input reader failed and how the driver recovered. With `-Watch` it prints the raw Stadia input reports. The controller has to be connected.
 
-Rumble can only be tested through XInput, because xinputhid blocks HID output writes from above.
+With the Xbox build rumble can only be tested through XInput, because xinputhid blocks HID output writes from above.
 
 ## License
 

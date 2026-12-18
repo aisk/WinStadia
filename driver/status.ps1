@@ -35,9 +35,9 @@ public static class WinStadiaHid {
 }
 '@
 
-$vendorId = 0x045E
-$productId = 0x02FD
-# Tells the presented controller apart from a real Xbox controller.
+# The IDs of the presented Xbox controller and DualShock 4.
+$ids = '045E:02FD', '054C:09CC'
+# Tells the presented controller apart from a real one.
 $serial = 'WinStadia'
 $statusReportId = 0xE1
 $statusReportLength = 64
@@ -60,7 +60,7 @@ function Open-Pad {
         $attributes.Size = [Runtime.InteropServices.Marshal]::SizeOf($attributes)
         $name = New-Object Text.StringBuilder 64
         if ([WinStadiaHid]::HidD_GetAttributes($handle, [ref]$attributes) -and
-            $attributes.VendorId -eq $vendorId -and $attributes.ProductId -eq $productId -and
+            ('{0:X4}:{1:X4}' -f $attributes.VendorId, $attributes.ProductId) -in $ids -and
             [WinStadiaHid]::HidD_GetSerialNumberString($handle, $name, 2 * $name.Capacity) -and
             $name.ToString() -ceq $serial) {
             return $handle

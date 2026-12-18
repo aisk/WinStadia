@@ -1,5 +1,6 @@
-# Builds the UMDF driver package into driver\out\pkg. It is left unsigned;
-# install.ps1 signs it on the machine it gets installed on.
+# Builds the UMDF driver packages into driver\out\pkg, one folder for each
+# controller the driver can present: xbox and ds4. They are left unsigned;
+# install.ps1 signs the one it installs on the machine it gets installed on.
 # Uses the NuGet WDK unpacked in .wdk (no system-wide WDK install needed).
 $ErrorActionPreference = 'Stop'
 
@@ -23,7 +24,7 @@ $out = Join-Path $PSScriptRoot 'out'
 $obj = Join-Path $out 'obj'
 $pkg = Join-Path $out 'pkg'
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force $obj, $pkg | Out-Null
+New-Item -ItemType Directory -Force $obj | Out-Null
 
 # Import the MSVC x64 environment.
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -38,20 +39,30 @@ cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul 2>&1 && set" | ForEach-Obje
 Copy-Item "$wdk\Include\$sdkVersion\km\hidport.h" $obj
 
 $minor = $umdfVersion.Split('.')[1]
-$sources = 'winstadia.c', 'stadia.c', 'usb.c', 'bluetooth.c' | ForEach-Object { "$PSScriptRoot\$_" }
+$common = 'winstadia.c', 'stadia.c', 'usb.c', 'bluetooth.c' | ForEach-Object { "$PSScriptRoot\$_" }
 & cl /nologo /W4 /O2 /MT /EHsc /std:c++17 /c /D UNICODE /D _UNICODE /D _WIN32_WINNT=0x0A00 /Fo"$obj\private-gatt.obj" "$PSScriptRoot\private-gatt.cpp"
 if ($LASTEXITCODE) { throw 'private GATT probe compiling failed' }
-& cl /nologo /W4 /O2 /MT /LD /std:c17 `
+& cl /nologo /W4 /O2 /MT /c /std:c17 `
     /D UMDF_VERSION_MAJOR=2 /D UMDF_VERSION_MINOR=$minor /D UMDF_USING_NTSTATUS `
     /D UNICODE /D _UNICODE /D _WIN32_WINNT=0x0A00 `
     /I "$wdk\Include\wdf\umdf\$umdfVersion" /I $obj `
-    /Fo"$obj\\" /Fe"$pkg\winstadia.dll" $sources `
-    /link /NOIMPLIB /NOEXP "$obj\private-gatt.obj" "$wdk\Lib\wdf\umdf\x64\$umdfVersion\WdfDriverStubUm.lib" ntdll.lib runtimeobject.lib ole32.lib
+    /Fo"$obj\\" $common "$PSScriptRoot\xbox.c" "$PSScriptRoot\ds4.c"
 if ($LASTEXITCODE) { throw 'compiling failed' }
-Copy-Item "$PSScriptRoot\winstadia.inf" $pkg
-# Windows only replaces an installed package when DriverVer is newer, so every
-# build gets the current date and a time-based version.
-& "$wdk\bin\$sdkVersion\x64\stampinf.exe" -f "$pkg\winstadia.inf" -d * -v * | Out-Null
-if ($LASTEXITCODE) { throw 'stampinf failed' }
+$shared = 'winstadia', 'stadia', 'usb', 'bluetooth', 'private-gatt' | ForEach-Object { "$obj\$_.obj" }
 
-Write-Host "Driver package ready: $pkg"
+# The same driver around either pad, each in a package of its own.
+foreach ($pad in 'xbox', 'ds4') {
+    $dir = Join-Path $pkg $pad
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    & link /nologo /DLL /NOIMPLIB /NOEXP /OUT:"$dir\winstadia.dll" $shared "$obj\$pad.obj" `
+        "$wdk\Lib\wdf\umdf\x64\$umdfVersion\WdfDriverStubUm.lib" ntdll.lib runtimeobject.lib ole32.lib
+    if ($LASTEXITCODE) { throw "linking the $pad driver failed" }
+    $inf = "$dir\winstadia-$pad.inf"
+    Copy-Item "$PSScriptRoot\winstadia-$pad.inf" $inf
+    # Windows only replaces an installed package when DriverVer is newer, so
+    # every build gets the current date and a time-based version.
+    & "$wdk\bin\$sdkVersion\x64\stampinf.exe" -f $inf -d * -v * | Out-Null
+    if ($LASTEXITCODE) { throw 'stampinf failed' }
+}
+
+Write-Host "Driver packages ready: $pkg"

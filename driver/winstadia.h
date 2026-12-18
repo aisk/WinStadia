@@ -1,6 +1,6 @@
-// Shared between the HID side presenting an Xbox controller (winstadia.c), the
-// Stadia protocol (stadia.c) and the transports that reach the controller
-// (usb.c, bluetooth.c).
+// Shared between the HID side (winstadia.c), the controller it presents
+// (xbox.c or ds4.c), the Stadia protocol (stadia.c) and the transports that
+// reach the controller (usb.c, bluetooth.c).
 
 #pragma once
 
@@ -10,11 +10,36 @@
 #include <wdfusb.h>
 #include "private-gatt.h"
 
-// Controls of the presented pad: the payload of the gamepad input report,
-// followed by the guide button, which travels in a report of its own.
-#define PAD_GAMEPAD_LEN 15
-#define PAD_GUIDE_INDEX PAD_GAMEPAD_LEN
-#define PAD_CONTROLS_LEN (PAD_GAMEPAD_LEN + 1)
+// Stadia input report layout:
+//   [0] report ID (0x03)
+//   [1] d-pad hat: 0 = up, clockwise to 7 = up-left, 8 = released
+//   [2] RS click, Options, Menu, Stadia, R2, L2, Assistant, Capture (bit 7..0)
+//   [3] -, A, B, X, Y, L1, R1, LS click (bit 7..0)
+//   [4..8] left X, left Y, right X, right Y: centered at 128, Y grows downwards
+//   [8..10] L2, R2 analog
+#define STADIA_INPUT_REPORT_ID 0x03
+#define STADIA_INPUT_REPORT_LEN 10
+#define STADIA_HAT_RELEASED 8
+
+#define STADIA_B2_RS 0x80
+#define STADIA_B2_OPTIONS 0x40
+#define STADIA_B2_MENU 0x20
+#define STADIA_B2_STADIA 0x10
+#define STADIA_B2_CAPTURE 0x01
+
+#define STADIA_B3_A 0x40
+#define STADIA_B3_B 0x20
+#define STADIA_B3_X 0x10
+#define STADIA_B3_Y 0x08
+#define STADIA_B3_L1 0x04
+#define STADIA_B3_R1 0x02
+#define STADIA_B3_LS 0x01
+
+#define BIT(source, mask, target) (((source) & (mask)) ? (target) : 0)
+
+// Room for the control state and the input reports of either presented pad.
+#define PAD_CONTROLS_MAX 16
+#define PAD_INPUT_REPORT_MAX 64
 
 #define RAW_REPORT_MAX 16
 
@@ -55,10 +80,13 @@ struct _DEVICE_CONTEXT {
     SRWLOCK Lock;
 
     WDFQUEUE ReadQueue;
-    UCHAR Controls[PAD_CONTROLS_LEN];
-    // Set while the report holds changes no read has picked up yet.
-    BOOLEAN GamepadChanged;
-    BOOLEAN GuideChanged;
+    // In the presented pad's own layout, see PadMapControls.
+    UCHAR Controls[PAD_CONTROLS_MAX];
+    // Bit i is set while PadInputReportIds[i] has changes no read has
+    // picked up yet.
+    ULONG PendingReports;
+    // Counts input reports, for pads that carry a counter in them.
+    UCHAR ReportCounter;
 
     // Diagnostics, reported through the status feature report.
     UCHAR RawReport[RAW_REPORT_MAX];
@@ -113,6 +141,33 @@ struct _DEVICE_CONTEXT {
 };
 
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(DEVICE_CONTEXT, GetDeviceContext)
+
+// The controller presented to Windows. xbox.c and ds4.c each define these, and
+// a build links one of them.
+extern const UCHAR PadReportDescriptor[];
+extern const USHORT PadReportDescriptorLength;
+extern const USHORT PadVendorId;
+extern const USHORT PadProductId;
+extern const USHORT PadVersion;
+extern const WCHAR PadManufacturer[];
+extern const WCHAR PadProduct[];
+// Sticks centered, everything released.
+extern const UCHAR PadIdleControls[PAD_CONTROLS_MAX];
+// The input reports that carry controls, in the order reads pick up changes.
+extern const UCHAR PadInputReportIds[];
+extern const UCHAR PadInputReportCount;
+// Translates a Stadia input report into the pad's controls.
+VOID PadMapControls(const UCHAR *Stadia, UCHAR *Controls);
+// Which of PadInputReportIds differ between two control states, as a mask.
+ULONG PadChangedReports(const UCHAR *Old, const UCHAR *New);
+// Builds the input report with the given ID from the current controls and
+// returns its length, 0 for unknown IDs. Caller holds the lock.
+size_t PadBuildInputReport(PDEVICE_CONTEXT Context, UCHAR ReportId, PUCHAR Report);
+// Takes an output report written by a game, starting with its ID.
+NTSTATUS PadWriteReport(PDEVICE_CONTEXT Context, const UCHAR *Report, size_t Length);
+// Fills a feature report of the pad's own, other than the status report, and
+// returns its length, 0 for unknown IDs.
+size_t PadGetFeature(UCHAR ReportId, PUCHAR Report);
 
 // Publishes new control values as input reports, if they changed.
 VOID PadPublishControls(PDEVICE_CONTEXT Context, const UCHAR *Controls);

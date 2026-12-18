@@ -6,6 +6,8 @@
 ; interface, with WinUSB at the bottom. On Bluetooth LE it sits on top of the
 ; inbox HID over GATT driver, in the same driver host.
 ; Depends on MsHidUmdf.inf, which was introduced in Windows build 22000.
+; Conflicts with winstadia-ds4.inf: both match the same devices with the same
+; service, and install.ps1 removes the one not asked for.
 
 [Version]
 Signature="$WINDOWS NT$"
@@ -13,7 +15,7 @@ Class=HIDClass
 ClassGuid={745a17a0-74d3-11d0-b6fe-00a0c90f57da}
 Provider=%Provider%
 DriverVer=09/20/2026,1.0.0.0
-CatalogFile=winstadia.cat
+CatalogFile=winstadia-xbox.cat
 PnpLockdown=1
 
 [DestinationDirs]
@@ -127,5 +129,5 @@ winstadia.dll
 [Strings]
 Provider="WinStadia"
 DiskName="WinStadia installation disk"
-DeviceDesc="Stadia controller (WinStadia)"
+DeviceDesc="Stadia controller (WinStadia Xbox)"
 XInputServiceName="XINPUT HID Filter Driver"

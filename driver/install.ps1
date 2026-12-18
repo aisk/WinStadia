@@ -1,33 +1,38 @@
 # Installs (or with -Uninstall removes) the driver package, built by build.ps1
 # or taken from a release: signs it for this machine and puts the driver on
 # Stadia controllers, connected now or later.
-# Elevates itself; output goes to install.log next to the package.
-param([switch]$Uninstall)
+# -Pad picks the controller presented, Xbox (the default) or DualShock4. Only
+# one can be installed; installing either removes the other.
+# Elevates itself; output goes to install.log next to the packages.
+param([ValidateSet('Xbox', 'DualShock4')][string]$Pad = 'Xbox', [switch]$Uninstall)
 
 $ErrorActionPreference = 'Stop'
 Import-Module Microsoft.PowerShell.Security
 
-# A release has the package next to this script, a checkout has it in the
+# A release has the packages next to this script, a checkout has them in the
 # build output.
-$pkg = Join-Path $PSScriptRoot 'pkg'
-if (-not (Test-Path $pkg)) { $pkg = Join-Path $PSScriptRoot 'out\pkg' }
-$inf = Join-Path $pkg 'winstadia.inf'
-$cat = Join-Path $pkg 'winstadia.cat'
-$log = Join-Path (Split-Path $pkg -Parent) 'install.log'
+$packages = Join-Path $PSScriptRoot 'pkg'
+if (-not (Test-Path $packages)) { $packages = Join-Path $PSScriptRoot 'out\pkg' }
+$name = @{ Xbox = 'xbox'; DualShock4 = 'ds4' }[$Pad]
+$pkg = Join-Path $packages $name
+$inf = Join-Path $pkg "winstadia-$name.inf"
+$cat = Join-Path $pkg "winstadia-$name.cat"
+$log = Join-Path (Split-Path $packages -Parent) 'install.log'
 $certSubject = 'CN=WinStadia driver signing'
 $stores = 'Root', 'TrustedPublisher'
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = [Security.Principal.WindowsBuiltInRole]::Administrator
 if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole($admin)) {
-    $arguments = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`""
+    $arguments = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Pad', $Pad
     if ($Uninstall) { $arguments += '-Uninstall' }
     Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList $arguments
     Get-Content $log
     return
 }
 
-# Driver packages of this driver in the driver store, whatever their version.
+# Driver packages of this driver in the driver store, whatever their version
+# and pad.
 function Get-InstalledPackage {
     Get-ChildItem "$env:windir\INF\oem*.inf" |
         Where-Object { Select-String -Path $_ -Pattern 'winstadia\.dll' -Quiet }
@@ -85,9 +90,9 @@ try {
         $exitCode = $LASTEXITCODE
         "pnputil exit code: $exitCode"
         if (@(Get-InstalledPackage).Count -gt $previous.Count) {
-            # Earlier versions would pile up in the driver store. A controller
-            # that is not connected right now is still on one, and moves to the
-            # new package with this.
+            # Earlier versions, and the other pad, would pile up in the driver
+            # store. A controller that is not connected right now is still on
+            # one, and moves to the new package with this.
             $previous | ForEach-Object { pnputil /delete-driver $_.Name /uninstall }
             Remove-Trust { $_.Thumbprint -ne $thumbprint }
         } else {
