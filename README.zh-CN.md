@@ -12,29 +12,31 @@
 
 DualShock 4 版改为呈现一个 USB 连接的 DualShock 4，上层什么也不挂，游戏和 Steam 直接按 raw HID 与它通信。
 
+两个版本里，上层的 HID class driver 都接触不到真正的 Stadia 手柄。它查询设备的 ID、字符串和 report descriptor 时，winstadia.dll 都用被呈现手柄的那一份来回答；Stadia 的每个 input report 在往上传之前，都会被改写成被呈现手柄的格式，游戏写下来的 output report 则被转换回 Stadia 的震动报告。
+
 走 USB 时，它取代 hidusb，通过 WinUSB 读写 interrupt endpoint。走蓝牙时，它位于系统自带的 HID over GATT 驱动之上，像 HID class driver 一样从中读取 input report。震动则绕开这个驱动，直接走它自己内部使用的那个私有蓝牙接口。
 
 三种情况下的驱动栈，从应用往下：
 
 ```mermaid
 flowchart TB
+    subgraph xbox["WinStadia Xbox 版"]
+        direction TB
+        x_app["游戏：XInput"] --> x_xi["xinputhid"] --> x_hid["hidclass"] --> x_umdf["mshidumdf"] --> x_ws["winstadia.dll<br/>report：Stadia 转 Xbox"]
+        x_ws -->|USB| x_usb["WinUSB"] --> x_ccgp["usbccgp"]
+        x_ws -->|Bluetooth| x_gatt["HidOverGatt.dll"] --> x_le["BthLEEnum"]
+    end
+    subgraph ds4["WinStadia DualShock 4 版"]
+        direction TB
+        d_app["游戏、Steam：raw HID"] --> d_hid["hidclass"] --> d_umdf["mshidumdf"] --> d_ws["winstadia.dll<br/>report：Stadia 转 DS4"]
+        d_ws -->|USB| d_usb["WinUSB"] --> d_ccgp["usbccgp"]
+        d_ws -->|Bluetooth| d_gatt["HidOverGatt.dll"] --> d_le["BthLEEnum"]
+    end
     subgraph inbox["系统自带驱动"]
         direction TB
         i_app["游戏：DirectInput、raw HID"] --> i_hid["hidclass"]
         i_hid -->|USB| i_usb["hidusb"] --> i_ccgp["usbccgp"]
         i_hid -->|Bluetooth| i_umdf["mshidumdf"] --> i_gatt["HidOverGatt.dll"] --> i_le["BthLEEnum"]
-    end
-    subgraph ds4["WinStadia DualShock 4 版"]
-        direction TB
-        d_app["游戏、Steam：raw HID"] --> d_hid["hidclass"] --> d_umdf["mshidumdf"] --> d_ws["winstadia.dll"]
-        d_ws -->|USB| d_usb["WinUSB"] --> d_ccgp["usbccgp"]
-        d_ws -->|Bluetooth| d_gatt["HidOverGatt.dll"] --> d_le["BthLEEnum"]
-    end
-    subgraph xbox["WinStadia Xbox 版"]
-        direction TB
-        x_app["游戏：XInput"] --> x_xi["xinputhid"] --> x_hid["hidclass"] --> x_umdf["mshidumdf"] --> x_ws["winstadia.dll"]
-        x_ws -->|USB| x_usb["WinUSB"] --> x_ccgp["usbccgp"]
-        x_ws -->|Bluetooth| x_gatt["HidOverGatt.dll"] --> x_le["BthLEEnum"]
     end
     classDef winstadia stroke-width:3px
     class d_ws,x_ws winstadia

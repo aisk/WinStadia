@@ -12,29 +12,31 @@ Xbox controllers on Bluetooth are HID gamepads, and the inbox filter driver xinp
 
 The DualShock 4 build presents a DualShock 4 on USB instead, with nothing on top. Games and Steam talk to it as raw HID.
 
+In both builds the HID class driver above never sees the Stadia controller. When it asks for the device's IDs, strings and report descriptor, winstadia.dll answers with those of the presented controller. Every Stadia input report is rewritten into that controller's report format before it goes up, and the output reports games write are turned back into the Stadia's rumble report.
+
 On USB it replaces hidusb and talks to the interrupt endpoints through WinUSB. On Bluetooth it sits on top of the inbox HID over GATT driver and reads input reports from it the way the HID class driver would. Rumble goes around that driver, through the private Bluetooth interface it uses itself.
 
 The driver stacks, from the application down:
 
 ```mermaid
 flowchart TB
+    subgraph xbox["WinStadia Xbox"]
+        direction TB
+        x_app["Games: XInput"] --> x_xi["xinputhid"] --> x_hid["hidclass"] --> x_umdf["mshidumdf"] --> x_ws["winstadia.dll<br/>reports: Stadia to Xbox"]
+        x_ws -->|USB| x_usb["WinUSB"] --> x_ccgp["usbccgp"]
+        x_ws -->|Bluetooth| x_gatt["HidOverGatt.dll"] --> x_le["BthLEEnum"]
+    end
+    subgraph ds4["WinStadia DualShock 4"]
+        direction TB
+        d_app["Games, Steam: raw HID"] --> d_hid["hidclass"] --> d_umdf["mshidumdf"] --> d_ws["winstadia.dll<br/>reports: Stadia to DS4"]
+        d_ws -->|USB| d_usb["WinUSB"] --> d_ccgp["usbccgp"]
+        d_ws -->|Bluetooth| d_gatt["HidOverGatt.dll"] --> d_le["BthLEEnum"]
+    end
     subgraph inbox["Inbox drivers"]
         direction TB
         i_app["Games: DirectInput, raw HID"] --> i_hid["hidclass"]
         i_hid -->|USB| i_usb["hidusb"] --> i_ccgp["usbccgp"]
         i_hid -->|Bluetooth| i_umdf["mshidumdf"] --> i_gatt["HidOverGatt.dll"] --> i_le["BthLEEnum"]
-    end
-    subgraph ds4["WinStadia DualShock 4"]
-        direction TB
-        d_app["Games, Steam: raw HID"] --> d_hid["hidclass"] --> d_umdf["mshidumdf"] --> d_ws["winstadia.dll"]
-        d_ws -->|USB| d_usb["WinUSB"] --> d_ccgp["usbccgp"]
-        d_ws -->|Bluetooth| d_gatt["HidOverGatt.dll"] --> d_le["BthLEEnum"]
-    end
-    subgraph xbox["WinStadia Xbox"]
-        direction TB
-        x_app["Games: XInput"] --> x_xi["xinputhid"] --> x_hid["hidclass"] --> x_umdf["mshidumdf"] --> x_ws["winstadia.dll"]
-        x_ws -->|USB| x_usb["WinUSB"] --> x_ccgp["usbccgp"]
-        x_ws -->|Bluetooth| x_gatt["HidOverGatt.dll"] --> x_le["BthLEEnum"]
     end
     classDef winstadia stroke-width:3px
     class d_ws,x_ws winstadia

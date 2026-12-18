@@ -12,29 +12,31 @@ Bluetooth 接続の Xbox コントローラーは HID ゲームパッドで、�
 
 DualShock 4 版は代わりに USB 接続の DualShock 4 として見せ、上には何も載せません。ゲームや Steam は raw HID として直接やり取りします。
 
+どちらの版でも、上の HID class driver から本物の Stadia コントローラーは見えません。デバイスの ID、文字列、report descriptor を問い合わせられると、winstadia.dll は WinStadia が見せているコントローラーのものを返します。Stadia の input report は上に渡す前に一つずつその形式へ書き換え、ゲームが書き込む output report は Stadia の振動用レポートに変換し直します。
+
 USB では hidusb を置き換え、WinUSB 経由で interrupt endpoint とやり取りします。Bluetooth では Windows 標準の HID over GATT ドライバーの上に載り、HID class driver と同じやり方でそこから input report を読み取ります。振動だけはこのドライバーを通さず、ドライバー自身が内部で使っている非公開の Bluetooth インターフェースを直接使います。
 
 それぞれのドライバースタックをアプリ側から下へ並べると次のとおりです。
 
 ```mermaid
 flowchart TB
+    subgraph xbox["WinStadia Xbox 版"]
+        direction TB
+        x_app["ゲーム：XInput"] --> x_xi["xinputhid"] --> x_hid["hidclass"] --> x_umdf["mshidumdf"] --> x_ws["winstadia.dll<br/>report：Stadia → Xbox"]
+        x_ws -->|USB| x_usb["WinUSB"] --> x_ccgp["usbccgp"]
+        x_ws -->|Bluetooth| x_gatt["HidOverGatt.dll"] --> x_le["BthLEEnum"]
+    end
+    subgraph ds4["WinStadia DualShock 4 版"]
+        direction TB
+        d_app["ゲーム、Steam：raw HID"] --> d_hid["hidclass"] --> d_umdf["mshidumdf"] --> d_ws["winstadia.dll<br/>report：Stadia → DS4"]
+        d_ws -->|USB| d_usb["WinUSB"] --> d_ccgp["usbccgp"]
+        d_ws -->|Bluetooth| d_gatt["HidOverGatt.dll"] --> d_le["BthLEEnum"]
+    end
     subgraph inbox["Windows 標準"]
         direction TB
         i_app["ゲーム：DirectInput、raw HID"] --> i_hid["hidclass"]
         i_hid -->|USB| i_usb["hidusb"] --> i_ccgp["usbccgp"]
         i_hid -->|Bluetooth| i_umdf["mshidumdf"] --> i_gatt["HidOverGatt.dll"] --> i_le["BthLEEnum"]
-    end
-    subgraph ds4["WinStadia DualShock 4 版"]
-        direction TB
-        d_app["ゲーム、Steam：raw HID"] --> d_hid["hidclass"] --> d_umdf["mshidumdf"] --> d_ws["winstadia.dll"]
-        d_ws -->|USB| d_usb["WinUSB"] --> d_ccgp["usbccgp"]
-        d_ws -->|Bluetooth| d_gatt["HidOverGatt.dll"] --> d_le["BthLEEnum"]
-    end
-    subgraph xbox["WinStadia Xbox 版"]
-        direction TB
-        x_app["ゲーム：XInput"] --> x_xi["xinputhid"] --> x_hid["hidclass"] --> x_umdf["mshidumdf"] --> x_ws["winstadia.dll"]
-        x_ws -->|USB| x_usb["WinUSB"] --> x_ccgp["usbccgp"]
-        x_ws -->|Bluetooth| x_gatt["HidOverGatt.dll"] --> x_le["BthLEEnum"]
     end
     classDef winstadia stroke-width:3px
     class d_ws,x_ws winstadia
