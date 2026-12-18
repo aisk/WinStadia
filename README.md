@@ -35,13 +35,14 @@ On USB it replaces hidusb and talks to the interrupt endpoints through WinUSB. O
 
 ## Install
 
-Download `WinStadia.zip` from the [releases](https://github.com/aisk/WinStadia/releases), unpack it and run the installer.
+Download `WinStadia.zip` from the [releases](https://github.com/aisk/WinStadia/releases), unpack it and run the installer for the controller you want presented.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1 -Pad Xbox
+powershell -ExecutionPolicy Bypass -File install.ps1 -Pad DualShock4
 ```
 
-It installs the Xbox build. `install.ps1 -Pad DualShock4` installs the DualShock 4 build instead. The two conflict, so installing one removes the other.
+Without `-Pad` it installs the Xbox build. Only one can be installed at a time, installing one removes the other, so running the other command is also how to switch.
 
 It elevates itself and needs no reboot. The package is signed during the install, with a certificate made on the spot that only this machine trusts and whose private key is deleted right after. If something holds the controller open, the driver cannot take over. Replug the controller then, or over Bluetooth switch Bluetooth off and on. If that is not enough, restart Windows.
 
