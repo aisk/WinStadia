@@ -31,7 +31,6 @@
 #define STATUS_PIPE_RESETS_INDEX (STATUS_READER_FAILURES_INDEX + 4)
 #define STATUS_DEVICE_RESTARTS_INDEX (STATUS_PIPE_RESETS_INDEX + 4)
 #define STATUS_INPUT_REPORTS_INDEX (STATUS_DEVICE_RESTARTS_INDEX + 4)
-#define STATUS_COMMAND_TEST_RECOVERY 0x01
 
 // Rumble output report: [1] motor enable mask, [2] left trigger, [3] right
 // trigger, [4] strong, [5] weak, each 0..100, [6..9] timing, which the Stadia
@@ -422,30 +421,6 @@ GetFeature(PDEVICE_CONTEXT Context, WDFREQUEST Request)
     return CopyToRequest(Request, report, sizeof(report));
 }
 
-// Setting the status report runs a command, [1]: 1 = go through the recovery
-// from a failed input reader, as status.ps1 -TestRecovery does.
-static NTSTATUS
-SetFeature(PDEVICE_CONTEXT Context, WDFREQUEST Request)
-{
-    PUCHAR report;
-    size_t length;
-    NTSTATUS status = GetInputBuffer(Request, 2, &report, &length);
-    if (!NT_SUCCESS(status)) {
-        return status;
-    }
-    if (report[0] != REPORT_ID_STATUS || report[1] != STATUS_COMMAND_TEST_RECOVERY) {
-        return STATUS_INVALID_PARAMETER;
-    }
-    if (Context->Transport->TestRecovery == NULL) {
-        return STATUS_NOT_SUPPORTED;
-    }
-    status = Context->Transport->TestRecovery(Context);
-    if (NT_SUCCESS(status)) {
-        WdfRequestSetInformation(Request, length);
-    }
-    return status;
-}
-
 static NTSTATUS
 GetString(WDFREQUEST Request)
 {
@@ -509,9 +484,6 @@ EvtIoDeviceControl(
         break;
     case IOCTL_UMDF_HID_GET_FEATURE:
         status = GetFeature(context, Request);
-        break;
-    case IOCTL_UMDF_HID_SET_FEATURE:
-        status = SetFeature(context, Request);
         break;
     case IOCTL_UMDF_HID_GET_INPUT_REPORT:
         status = GetInputReport(context, Request);

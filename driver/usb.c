@@ -26,31 +26,27 @@ EvtUsbInputReport(WDFUSBPIPE Pipe, WDFMEMORY Buffer, size_t NumBytesTransferred,
     StadiaInputReport(Context, WdfMemoryGetBuffer(Buffer, NULL), NumBytesTransferred);
 }
 
-static VOID
-UsbReaderFailed(PDEVICE_CONTEXT Context, NTSTATUS Status, USBD_STATUS UsbdStatus)
+BOOLEAN
+EvtUsbReadersFailed(WDFUSBPIPE Pipe, NTSTATUS Status, USBD_STATUS UsbdStatus)
 {
-    AcquireSRWLockExclusive(&Context->Lock);
-    Context->LastError = Status;
-    Context->LastUsbdStatus = UsbdStatus;
-    Context->ReaderFailures++;
-    ReleaseSRWLockExclusive(&Context->Lock);
+    PDEVICE_CONTEXT context = GetDeviceContext(WdfIoTargetGetDevice(WdfUsbTargetPipeGetIoTarget(Pipe)));
+
+    AcquireSRWLockExclusive(&context->Lock);
+    context->LastError = Status;
+    context->LastUsbdStatus = UsbdStatus;
+    context->ReaderFailures++;
+    ReleaseSRWLockExclusive(&context->Lock);
 
     // No input arrives from here on, so games must not keep seeing the
     // buttons the controller last reported as held.
-    PadReleaseControls(Context);
+    PadReleaseControls(context);
 
     // Returning TRUE asks the framework to reset the pipe and restart the
     // reader, but in UMDF it never does: it first checks that the port is
     // connected, and FxUsbDevice::IsConnected always fails in user mode. The
     // reader then stayed down until the controller was replugged. The work
     // item recovers instead.
-    WdfWorkItemEnqueue(Context->RecoveryWorkItem);
-}
-
-BOOLEAN
-EvtUsbReadersFailed(WDFUSBPIPE Pipe, NTSTATUS Status, USBD_STATUS UsbdStatus)
-{
-    UsbReaderFailed(GetDeviceContext(WdfIoTargetGetDevice(WdfUsbTargetPipeGetIoTarget(Pipe))), Status, UsbdStatus);
+    WdfWorkItemEnqueue(context->RecoveryWorkItem);
     return FALSE;
 }
 
@@ -216,12 +212,4 @@ UsbStop(PDEVICE_CONTEXT Context)
     WdfIoTargetStop(WdfUsbTargetPipeGetIoTarget(Context->InputPipe), WdfIoTargetCancelSentIo);
 }
 
-// For status.ps1 -TestRecovery: goes through a reader failure without one.
-static NTSTATUS
-UsbTestRecovery(PDEVICE_CONTEXT Context)
-{
-    UsbReaderFailed(Context, STATUS_UNSUCCESSFUL, 0);
-    return STATUS_SUCCESS;
-}
-
-const TRANSPORT UsbTransport = {UsbPrepareHardware, UsbStart, UsbStop, UsbSendOutputReport, UsbTestRecovery};
+const TRANSPORT UsbTransport = {UsbPrepareHardware, UsbStart, UsbStop, UsbSendOutputReport};

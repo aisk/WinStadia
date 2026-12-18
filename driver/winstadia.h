@@ -35,8 +35,6 @@ typedef struct _TRANSPORT {
     VOID (*Stop)(PDEVICE_CONTEXT Context);
     // The report starts with its ID. May block; the caller holds RumbleLock.
     NTSTATUS (*SendOutputReport)(PDEVICE_CONTEXT Context, PUCHAR Report, size_t Length);
-    // Runs the recovery from a failed input reader; NULL where there is none.
-    NTSTATUS (*TestRecovery)(PDEVICE_CONTEXT Context);
 } TRANSPORT;
 
 extern const TRANSPORT UsbTransport;

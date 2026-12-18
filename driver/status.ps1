@@ -1,8 +1,7 @@
 # Asks the driver what it is doing, through the status feature report of the
 # controller it presents. With -Watch it keeps printing the raw Stadia input
-# reports as they change, until Ctrl+C. With -TestRecovery it first has the
-# driver go through the recovery from a failed USB input reader.
-param([switch]$Watch, [switch]$TestRecovery)
+# reports as they change, until Ctrl+C.
+param([switch]$Watch)
 
 $ErrorActionPreference = 'Stop'
 
@@ -28,8 +27,6 @@ public static class WinStadiaHid {
     public static extern bool HidD_GetSerialNumberString(IntPtr handle, StringBuilder buffer, int length);
     [DllImport("hid.dll", SetLastError = true)]
     public static extern bool HidD_GetFeature(IntPtr handle, byte[] report, int length);
-    [DllImport("hid.dll", SetLastError = true)]
-    public static extern bool HidD_SetFeature(IntPtr handle, byte[] report, int length);
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
     public static extern int CM_Get_Device_Interface_List_SizeW(out uint length, ref Guid guid, string id, uint flags);
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
@@ -101,17 +98,6 @@ function Read-Status($handle) {
 
 $pad = Open-Pad
 try {
-    if ($TestRecovery) {
-        $command = New-Object byte[] $statusReportLength
-        $command[0] = $statusReportId
-        $command[1] = 1
-        if (-not [WinStadiaHid]::HidD_SetFeature($pad, $command, $command.Length)) {
-            throw "starting the recovery failed, error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
-        }
-        'Recovery started.'
-        Start-Sleep -Milliseconds 500
-    }
-
     $status = Read-Status $pad
     $text = if ($status.RawReport) { 'running, receiving input' } else { 'running, no input received yet' }
     if ($status.RumbleFailed) { $text += ', last rumble write failed' }
