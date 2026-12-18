@@ -24,7 +24,7 @@ On USB it replaces hidusb and talks to the interrupt endpoints through WinUSB. O
 ## Limits
 
 - The report format xinputhid expects is undocumented. WinStadia copies a real controller, and a Windows update could break that.
-- Rumble over Bluetooth calls a private Windows interface by vtable slot, recovered on build 26200 and seen working on 26220. A Windows update could break that too; the cable is unaffected.
+- Rumble over Bluetooth calls a private Windows interface by vtable slot, recovered on build 26200 and seen working on 26220 and 26300. A Windows update could break that too; the cable is unaffected.
 - Everything sees an Xbox controller, including Steam Input, browsers and Google's web tool for switching firmware. Uninstall before using that.
 - Capture and Assistant have no counterpart in XInput.
 - Games see an ordinary Xbox controller, with no kernel code or injection involved. What anti-cheat makes of it is still not guaranteed.
@@ -38,7 +38,7 @@ Download `WinStadia.zip` from the [releases](https://github.com/aisk/WinStadia/r
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-It elevates itself and needs no reboot. The package is signed during the install, with a certificate made on the spot that only this machine trusts and whose private key is deleted right after. If something holds the controller open, the driver cannot take over. Replug the controller then, or over Bluetooth switch Bluetooth off and on.
+It elevates itself and needs no reboot. The package is signed during the install, with a certificate made on the spot that only this machine trusts and whose private key is deleted right after. If something holds the controller open, the driver cannot take over. Replug the controller then, or over Bluetooth switch Bluetooth off and on. If that is not enough, restart Windows.
 
 `install.ps1 -Uninstall` brings back the inbox drivers and removes the certificate.
 
