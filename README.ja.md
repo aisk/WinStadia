@@ -14,6 +14,32 @@ DualShock 4 版は代わりに USB 接続の DualShock 4 として見せ、上�
 
 USB では hidusb を置き換え、WinUSB 経由で interrupt endpoint とやり取りします。Bluetooth では Windows 標準の HID over GATT ドライバーの上に載り、HID class driver と同じやり方でそこから input report を読み取ります。振動だけはこのドライバーを通さず、ドライバー自身が内部で使っている非公開の Bluetooth インターフェースを直接使います。
 
+それぞれのドライバースタックをアプリ側から下へ並べると次のとおりです。
+
+```mermaid
+flowchart LR
+    subgraph inbox["Windows 標準"]
+        direction TB
+        i_app["ゲーム：DirectInput、raw HID"] --> i_hid["hidclass"]
+        i_hid -->|USB| i_usb["hidusb"] --> i_ccgp["usbccgp"]
+        i_hid -->|Bluetooth| i_umdf["mshidumdf"] --> i_gatt["HidOverGatt.dll"] --> i_le["BthLEEnum"]
+    end
+    subgraph ds4["WinStadia DualShock 4 版"]
+        direction TB
+        d_app["ゲーム、Steam：raw HID"] --> d_hid["hidclass"] --> d_umdf["mshidumdf"] --> d_ws["winstadia.dll"]
+        d_ws -->|USB| d_usb["WinUSB"] --> d_ccgp["usbccgp"]
+        d_ws -->|Bluetooth| d_gatt["HidOverGatt.dll"] --> d_le["BthLEEnum"]
+    end
+    subgraph xbox["WinStadia Xbox 版"]
+        direction TB
+        x_app["ゲーム：XInput"] --> x_xi["xinputhid"] --> x_hid["hidclass"] --> x_umdf["mshidumdf"] --> x_ws["winstadia.dll"]
+        x_ws -->|USB| x_usb["WinUSB"] --> x_ccgp["usbccgp"]
+        x_ws -->|Bluetooth| x_gatt["HidOverGatt.dll"] --> x_le["BthLEEnum"]
+    end
+    classDef winstadia stroke-width:3px
+    class d_ws,x_ws winstadia
+```
+
 | Stadia | Xbox | DualShock 4 |
 |---|---|---|
 | A, B, X, Y | 同じ | ×, ○, □, △ |

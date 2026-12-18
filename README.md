@@ -14,6 +14,32 @@ The DualShock 4 build presents a DualShock 4 on USB instead, with nothing on top
 
 On USB it replaces hidusb and talks to the interrupt endpoints through WinUSB. On Bluetooth it sits on top of the inbox HID over GATT driver and reads input reports from it the way the HID class driver would. Rumble goes around that driver, through the private Bluetooth interface it uses itself.
 
+The driver stacks, from the application down:
+
+```mermaid
+flowchart LR
+    subgraph inbox["Inbox drivers"]
+        direction TB
+        i_app["Games: DirectInput, raw HID"] --> i_hid["hidclass"]
+        i_hid -->|USB| i_usb["hidusb"] --> i_ccgp["usbccgp"]
+        i_hid -->|Bluetooth| i_umdf["mshidumdf"] --> i_gatt["HidOverGatt.dll"] --> i_le["BthLEEnum"]
+    end
+    subgraph ds4["WinStadia DualShock 4"]
+        direction TB
+        d_app["Games, Steam: raw HID"] --> d_hid["hidclass"] --> d_umdf["mshidumdf"] --> d_ws["winstadia.dll"]
+        d_ws -->|USB| d_usb["WinUSB"] --> d_ccgp["usbccgp"]
+        d_ws -->|Bluetooth| d_gatt["HidOverGatt.dll"] --> d_le["BthLEEnum"]
+    end
+    subgraph xbox["WinStadia Xbox"]
+        direction TB
+        x_app["Games: XInput"] --> x_xi["xinputhid"] --> x_hid["hidclass"] --> x_umdf["mshidumdf"] --> x_ws["winstadia.dll"]
+        x_ws -->|USB| x_usb["WinUSB"] --> x_ccgp["usbccgp"]
+        x_ws -->|Bluetooth| x_gatt["HidOverGatt.dll"] --> x_le["BthLEEnum"]
+    end
+    classDef winstadia stroke-width:3px
+    class d_ws,x_ws winstadia
+```
+
 | Stadia | Xbox | DualShock 4 |
 |---|---|---|
 | A, B, X, Y | same | ×, ○, □, △ |
