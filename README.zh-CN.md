@@ -40,6 +40,8 @@ flowchart TB
     class d_ws,x_ws winstadia
 ```
 
+## 按键映射
+
 | Stadia | Xbox | DualShock 4 |
 |---|---|---|
 | A、B、X、Y | 相同 | ×、○、□、△ |
