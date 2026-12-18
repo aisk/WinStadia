@@ -17,7 +17,7 @@ DualShock 4 版改为呈现一个 USB 连接的 DualShock 4，上层什么也不
 三种情况下的驱动栈，从应用往下：
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph inbox["系统自带驱动"]
         direction TB
         i_app["游戏：DirectInput、raw HID"] --> i_hid["hidclass"]

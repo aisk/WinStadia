@@ -17,7 +17,7 @@ USB에서는 hidusb를 대신해 WinUSB로 interrupt endpoint와 통신합니다
 각 경우의 드라이버 스택을 애플리케이션부터 아래로 나타내면 다음과 같습니다.
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph inbox["Windows 기본 드라이버"]
         direction TB
         i_app["게임: DirectInput, raw HID"] --> i_hid["hidclass"]

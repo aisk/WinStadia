@@ -17,7 +17,7 @@ On USB it replaces hidusb and talks to the interrupt endpoints through WinUSB. O
 The driver stacks, from the application down:
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph inbox["Inbox drivers"]
         direction TB
         i_app["Games: DirectInput, raw HID"] --> i_hid["hidclass"]

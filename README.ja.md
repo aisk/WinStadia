@@ -17,7 +17,7 @@ USB では hidusb を置き換え、WinUSB 経由で interrupt endpoint とや�
 それぞれのドライバースタックをアプリ側から下へ並べると次のとおりです。
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph inbox["Windows 標準"]
         direction TB
         i_app["ゲーム：DirectInput、raw HID"] --> i_hid["hidclass"]
