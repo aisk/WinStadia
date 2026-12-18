@@ -1,5 +1,7 @@
 # WinStadia
 
+English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
+
 Makes a Google Stadia controller (with the Bluetooth firmware) show up as an Xbox controller or a DualShock 4 on Windows, over USB and Bluetooth. It was built for miHoYo games, which ignore the controller or get its buttons wrong, but anything that speaks XInput benefits.
 
 It is a UMDF driver. No kernel code, no test signing mode, no background process. The usual route to XInput is a virtual controller from a kernel bus driver, which individuals cannot sign, and ViGEmBus, the one everybody used, is no longer maintained.
@@ -14,7 +16,7 @@ On USB it replaces hidusb and talks to the interrupt endpoints through WinUSB. O
 
 | Stadia | Xbox | DualShock 4 |
 |---|---|---|
-| A, B, X, Y | same | Cross, Circle, Square, Triangle |
+| A, B, X, Y | same | ×, ○, □, △ |
 | L1, R1 | LB, RB | L1, R1 |
 | L2, R2 | LT, RT | L2, R2 |
 | stick clicks | same | L3, R3 |
