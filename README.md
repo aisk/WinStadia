@@ -2,19 +2,20 @@
 
 English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-Makes a Google Stadia controller (with the Bluetooth firmware) show up as an Xbox controller or a DualShock 4 on Windows, over USB and Bluetooth. It was built for miHoYo games, which ignore the controller or get its buttons wrong, but anything that speaks XInput benefits.
+Makes a Google Stadia controller (with the Bluetooth firmware) work on Windows as a native controller, over USB and Bluetooth. It comes in two builds, one presenting an Xbox controller and one presenting a DualShock 4, and you install the one your games prefer. It was built for miHoYo games, which ignore the Stadia controller or get its buttons wrong.
 
-It is a UMDF driver. No kernel code, no test signing mode, no background process. The usual route to XInput is a virtual controller from a kernel bus driver, which individuals cannot sign, and ViGEmBus, the one everybody used, is no longer maintained.
+It is a UMDF driver. No kernel code, no test signing mode, no background process. The usual route to a virtual controller is a kernel bus driver, which individuals cannot sign, and ViGEmBus, the one everybody used, is no longer maintained.
 
 ## How it works
 
-Xbox controllers on Bluetooth are HID gamepads, and the inbox filter driver xinputhid on top of their HID stack turns them into XInput devices. WinStadia is a HID transport minidriver at the bottom of the Stadia controller's HID stack. It presents the IDs, report descriptor and reports of an Xbox One S controller on Bluetooth, and its INF puts xinputhid on top, the way Microsoft's INF does for the real thing. Rumble travels the other way.
+WinStadia is a HID transport minidriver at the bottom of the Stadia controller's HID stack, so the HID class driver above never sees the Stadia controller. When it asks for the device's IDs, strings and report descriptor, winstadia.dll answers with those of the presented controller. Every Stadia input report is rewritten into that controller's format before it goes up, and the output reports games write are turned back into the Stadia's rumble report.
 
-The DualShock 4 build presents a DualShock 4 on USB instead, with nothing on top. Games and Steam talk to it as raw HID.
+The two builds differ only in the controller they present and in what sits above it.
 
-In both builds the HID class driver above never sees the Stadia controller. When it asks for the device's IDs, strings and report descriptor, winstadia.dll answers with those of the presented controller. Every Stadia input report is rewritten into that controller's report format before it goes up, and the output reports games write are turned back into the Stadia's rumble report.
+- The Xbox build presents an Xbox One S controller on Bluetooth. Its INF puts the inbox filter driver xinputhid on top, the way Microsoft's INF does for the real thing, and xinputhid turns it into an XInput device.
+- The DualShock 4 build presents a DualShock 4 on USB, with nothing on top. Games and Steam read it as raw HID.
 
-On USB it replaces hidusb and talks to the interrupt endpoints through WinUSB. On Bluetooth it sits on top of the inbox HID over GATT driver and reads input reports from it the way the HID class driver would. Rumble goes around that driver, through the private Bluetooth interface it uses itself.
+Below the driver both builds are the same. On USB it replaces hidusb and talks to the interrupt endpoints through WinUSB. On Bluetooth it sits on top of the inbox HID over GATT driver and reads input reports from it the way the HID class driver would. Rumble goes around that driver, through the private Bluetooth interface it uses itself.
 
 The driver stacks, from the application down:
 
@@ -58,10 +59,10 @@ flowchart TB
 
 ## Limits
 
-- The report format xinputhid expects is undocumented. WinStadia copies a real controller, and a Windows update could break that.
+- The report format xinputhid expects is undocumented. The Xbox build copies a real controller, and a Windows update could break that.
 - Rumble over Bluetooth calls a private Windows interface by vtable slot, recovered on build 26200 and seen working on 26220 and 26300. A Windows update could break that too; the cable is unaffected.
 - Everything sees the presented controller, including Steam Input, browsers and Google's web tool for switching firmware. Uninstall before using that.
-- Capture and Assistant have no counterpart in XInput. The DualShock 4 has no motion sensors, touchpad or light bar.
+- Assistant is unmapped in both builds, Capture in the Xbox build. The DualShock 4 build has no motion sensors, touchpad or light bar.
 - Games see an ordinary controller, with no kernel code or injection involved. What anti-cheat makes of it is still not guaranteed.
 - 64-bit Windows 11 only.
 

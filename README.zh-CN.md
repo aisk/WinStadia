@@ -2,19 +2,20 @@
 
 [English](README.md) | 简体中文 | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-让 Google Stadia 手柄（需已刷蓝牙固件）在 Windows 上被识别为 Xbox 手柄或 DualShock 4，USB 和蓝牙都能用。最初是为米哈游的游戏做的，这些游戏要么不认 Stadia 手柄，要么按键错乱；不过凡是走 XInput 的程序都能用上。
+让 Google Stadia 手柄（需已刷蓝牙固件）在 Windows 上作为原生手柄使用，USB 和蓝牙都能用。分两个版本，一个呈现为 Xbox 手柄，一个呈现为 DualShock 4，按游戏偏好装其中一个即可。最初是为米哈游的游戏做的，这些游戏要么不认 Stadia 手柄，要么按键错乱。
 
-这是一个 UMDF 驱动：没有内核代码，不用开 test signing 模式，也没有后台进程。实现 XInput 的常规做法是由内核 bus driver 虚拟出一个手柄，但个人开发者没法给这类驱动签名；而大家一直在用的 ViGEmBus 也已经停止维护。
+这是一个 UMDF 驱动：没有内核代码，不用开 test signing 模式，也没有后台进程。虚拟手柄的常规做法是用内核 bus driver，但个人开发者没法给这类驱动签名；而大家一直在用的 ViGEmBus 也已经停止维护。
 
 ## 原理
 
-蓝牙 Xbox 手柄本质上就是 HID 手柄，靠系统自带的 filter driver xinputhid 挂在它的 HID stack 上层，把它变成 XInput 设备。WinStadia 是一个 HID transport minidriver，位于 Stadia 手柄 HID stack 的最底层，对上呈现蓝牙 Xbox One S 手柄的 ID、report descriptor 和 report；它的 INF 也像微软给真手柄写的 INF 那样，把 xinputhid 装到上层。震动则沿反方向传下来。
+WinStadia 是一个 HID transport minidriver，位于 Stadia 手柄 HID stack 的最底层，因此上层的 HID class driver 根本看不到 Stadia 手柄。HID class driver 查询设备的 ID、字符串和 report descriptor 时，winstadia.dll 都用被呈现手柄的那一份来回答；Stadia 的每个 input report 在往上传之前，都会被改写成被呈现手柄的格式，游戏写下来的 output report 则被转换回 Stadia 的震动报告。
 
-DualShock 4 版改为呈现一个 USB 连接的 DualShock 4，上层什么也不挂，游戏和 Steam 直接按 raw HID 与它通信。
+两个版本的区别只在于呈现成什么手柄，以及上面挂了什么。
 
-两个版本里，上层的 HID class driver 都接触不到真正的 Stadia 手柄。它查询设备的 ID、字符串和 report descriptor 时，winstadia.dll 都用被呈现手柄的那一份来回答；Stadia 的每个 input report 在往上传之前，都会被改写成被呈现手柄的格式，游戏写下来的 output report 则被转换回 Stadia 的震动报告。
+- Xbox 版呈现一个蓝牙连接的 Xbox One S 手柄。它的 INF 像微软给真手柄写的 INF 那样，把系统自带的 filter driver xinputhid 装到上层，由 xinputhid 把它变成 XInput 设备。
+- DualShock 4 版呈现一个 USB 连接的 DualShock 4，上层什么也不挂，游戏和 Steam 直接按 raw HID 读取。
 
-走 USB 时，它取代 hidusb，通过 WinUSB 读写 interrupt endpoint。走蓝牙时，它位于系统自带的 HID over GATT 驱动之上，像 HID class driver 一样从中读取 input report。震动则绕开这个驱动，直接走它自己内部使用的那个私有蓝牙接口。
+驱动往下的部分两个版本完全相同。走 USB 时，它取代 hidusb，通过 WinUSB 读写 interrupt endpoint。走蓝牙时，它位于系统自带的 HID over GATT 驱动之上，像 HID class driver 一样从中读取 input report。震动则绕开这个驱动，直接走它自己内部使用的那个私有蓝牙接口。
 
 三种情况下的驱动栈，从应用往下：
 
@@ -58,10 +59,10 @@ flowchart TB
 
 ## 限制
 
-- xinputhid 要求的 report 格式没有公开文档，WinStadia 是照着真手柄抄的，Windows 更新后可能失效。
+- xinputhid 要求的 report 格式没有公开文档，Xbox 版是照着真手柄抄的，Windows 更新后可能失效。
 - 蓝牙震动是按 vtable 槽位调用 Windows 的一个私有接口，槽位在 build 26200 上逆向得出，在 26220 和 26300 上实测可用。Windows 更新同样可能让它失效；有线连接不受影响。
 - 所有程序看到的都是模拟出来的手柄，包括 Steam Input、浏览器，以及 Google 用来切换固件的网页工具。用那个工具之前请先卸载本驱动。
-- 截图键和 Assistant 键在 XInput 里没有对应按键。DualShock 4 版没有体感、触摸板和灯条。
+- Assistant 键在两个版本里都没有映射，截图键在 Xbox 版里没有映射。DualShock 4 版没有体感、触摸板和灯条。
 - 游戏看到的只是一个普通手柄，不涉及内核代码或注入，但反作弊会怎么判定仍无法保证。
 - 仅支持 64 位 Windows 11。
 

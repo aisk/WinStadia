@@ -2,19 +2,20 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 日本語 | [한국어](README.ko.md)
 
-Bluetooth ファームウェアを入れた Google Stadia コントローラーを、Windows で Xbox コントローラーまたは DualShock 4 として認識させるドライバーです。USB と Bluetooth の両方に対応しています。コントローラーを認識しなかったりボタン配置がおかしくなったりする miHoYo のゲームのために作りましたが、XInput に対応したソフトならどれでも恩恵があります。
+Bluetooth ファームウェアを入れた Google Stadia コントローラーを、Windows でネイティブのコントローラーとして使えるようにするドライバーです。USB と Bluetooth の両方に対応しています。ビルドは Xbox コントローラーとして見せるものと DualShock 4 として見せるものの 2 種類があり、遊ぶゲームに合うほうを導入します。Stadia コントローラーを認識しなかったりボタン配置がおかしくなったりする miHoYo のゲームのために作りました。
 
-UMDF ドライバーなので、カーネルコードも test signing モードも常駐プロセスも要りません。XInput で使えるようにする定番の方法はカーネルの bus driver で仮想コントローラーを作ることですが、個人ではその署名が取れず、皆が使っていた ViGEmBus も保守が終わっています。
+UMDF ドライバーなので、カーネルコードも test signing モードも常駐プロセスも要りません。仮想コントローラーを作る定番の方法はカーネルの bus driver ですが、個人ではその署名が取れず、皆が使っていた ViGEmBus も保守が終わっています。
 
 ## 仕組み
 
-Bluetooth 接続の Xbox コントローラーは HID ゲームパッドで、その HID stack の上に Windows 標準の filter driver である xinputhid が載り、XInput 機器に変換しています。WinStadia は Stadia コントローラーの HID stack の最下層に入る HID transport minidriver で、Bluetooth 接続の Xbox One S コントローラーと同じ ID、report descriptor、report を見せます。さらに Microsoft が本物向けの INF でしているのと同じように、INF で xinputhid を上に載せます。振動はこれと逆の経路で届きます。
+WinStadia は Stadia コントローラーの HID stack の最下層に入る HID transport minidriver なので、上の HID class driver から本物の Stadia コントローラーは見えません。デバイスの ID、文字列、report descriptor を問い合わせられると、winstadia.dll は WinStadia が見せるコントローラーのものを返します。Stadia の input report は上に渡す前に一つずつそのコントローラーの形式へ書き換え、ゲームが書き込む output report は Stadia の振動用レポートに変換し直します。
 
-DualShock 4 版は代わりに USB 接続の DualShock 4 として見せ、上には何も載せません。ゲームや Steam は raw HID として直接やり取りします。
+二つの版で違うのは、見せるコントローラーとその上に載るものだけです。
 
-どちらの版でも、上の HID class driver から本物の Stadia コントローラーは見えません。デバイスの ID、文字列、report descriptor を問い合わせられると、winstadia.dll は WinStadia が見せているコントローラーのものを返します。Stadia の input report は上に渡す前に一つずつその形式へ書き換え、ゲームが書き込む output report は Stadia の振動用レポートに変換し直します。
+- Xbox 版は Bluetooth 接続の Xbox One S コントローラーとして見せます。Microsoft が本物向けの INF でしているのと同じように、INF で Windows 標準の filter driver である xinputhid を上に載せ、xinputhid がこれを XInput 機器に変換します。
+- DualShock 4 版は USB 接続の DualShock 4 として見せ、上には何も載せません。ゲームや Steam は raw HID として読み取ります。
 
-USB では hidusb を置き換え、WinUSB 経由で interrupt endpoint とやり取りします。Bluetooth では Windows 標準の HID over GATT ドライバーの上に載り、HID class driver と同じやり方でそこから input report を読み取ります。振動だけはこのドライバーを通さず、ドライバー自身が内部で使っている非公開の Bluetooth インターフェースを直接使います。
+ドライバーより下はどちらの版も同じです。USB では hidusb を置き換え、WinUSB 経由で interrupt endpoint とやり取りします。Bluetooth では Windows 標準の HID over GATT ドライバーの上に載り、HID class driver と同じやり方でそこから input report を読み取ります。振動だけはこのドライバーを通さず、ドライバー自身が内部で使っている非公開の Bluetooth インターフェースを直接使います。
 
 それぞれのドライバースタックをアプリ側から下へ並べると次のとおりです。
 
@@ -58,10 +59,10 @@ flowchart TB
 
 ## 制限
 
-- xinputhid が期待する report の形式は公開されていません。WinStadia は実機をそのまま真似ているだけなので、Windows Update で動かなくなる可能性があります。
+- xinputhid が期待する report の形式は公開されていません。Xbox 版は実機をそのまま真似ているだけなので、Windows Update で動かなくなる可能性があります。
 - Bluetooth での振動は、非公開の Windows インターフェースを vtable のスロット位置で呼び出しています。build 26200 で割り出したもので、26220 と 26300 でも動作を確認済みです。こちらも Windows Update で動かなくなる可能性がありますが、有線接続には影響しません。
 - WinStadia が見せるコントローラーは Steam Input やブラウザー、ファームウェアを切り替える Google の Web ツールも含め、あらゆるソフトから見えます。そのツールを使う前には WinStadia を削除してください。
-- Capture と Assistant には XInput 側に対応するボタンがありません。DualShock 4 版にはモーションセンサー、タッチパッド、ライトバーがありません。
+- Assistant はどちらの版でも、Capture は Xbox 版で割り当てがありません。DualShock 4 版にはモーションセンサー、タッチパッド、ライトバーがありません。
 - ゲームからは普通のコントローラーに見え、カーネルコードも注入も使っていません。それでもチート対策がどう判定するかは保証できません。
 - 64 ビット版 Windows 11 専用です。
 
