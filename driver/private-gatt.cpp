@@ -8,6 +8,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include "private-gatt.h"
+#include <combaseapi.h>
 #include <roapi.h>
 #include <inspectable.h>
 #include <asyncinfo.h>
@@ -113,6 +114,9 @@ struct DescriptorInfo {
 };
 
 struct PRIVATE_GATT_SESSION {
+    // The objects are proxies into bthserv and live in the multithreaded
+    // apartment, which the cookie keeps up for as long as the session.
+    CO_MTA_USAGE_COOKIE MtaUsage;
     // The characteristic does not keep these alive.
     ComPtr<IInspectable> Device;
     ComPtr<IInspectable> Service;
@@ -447,6 +451,18 @@ FindOutputReport(IInspectable *Service, UCHAR ReportId, IInspectable **Character
     return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 }
 
+static VOID
+DestroySession(PRIVATE_GATT_SESSION *Session)
+{
+    CO_MTA_USAGE_COOKIE mtaUsage = Session->MtaUsage;
+
+    // The proxies go before the apartment they live in.
+    delete Session;
+    if (mtaUsage != nullptr) {
+        CoDecrementMTAUsage(mtaUsage);
+    }
+}
+
 extern "C" HRESULT
 PrivateGattOpen(UINT64 Address, UCHAR ReportId, PRIVATE_GATT_SESSION **Session)
 {
@@ -461,12 +477,15 @@ PrivateGattOpen(UINT64 Address, UCHAR ReportId, PRIVATE_GATT_SESSION **Session)
     if (FAILED(hr)) {
         return hr;
     }
-    session = new (std::nothrow) PRIVATE_GATT_SESSION;
+    session = new (std::nothrow) PRIVATE_GATT_SESSION();
     if (session == nullptr) {
         return E_OUTOFMEMORY;
     }
 
-    hr = OpenDevice(Address, &session->Device);
+    hr = CoIncrementMTAUsage(&session->MtaUsage);
+    if (SUCCEEDED(hr)) {
+        hr = OpenDevice(Address, &session->Device);
+    }
     if (SUCCEEDED(hr)) {
         hr = OpenHidService(session->Device.Get(), &session->Service);
     }
@@ -474,7 +493,7 @@ PrivateGattOpen(UINT64 Address, UCHAR ReportId, PRIVATE_GATT_SESSION **Session)
         hr = FindOutputReport(session->Service.Get(), ReportId, &session->Characteristic);
     }
     if (FAILED(hr)) {
-        delete session;
+        DestroySession(session);
         return hr;
     }
     *Session = session;
@@ -540,5 +559,7 @@ PrivateGattClose(PRIVATE_GATT_SESSION *Session)
 {
     Apartment apartment;
 
-    delete Session;
+    if (Session != nullptr) {
+        DestroySession(Session);
+    }
 }
