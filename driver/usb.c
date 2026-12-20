@@ -198,6 +198,8 @@ UsbStart(PDEVICE_CONTEXT Context)
     AcquireSRWLockExclusive(&Context->Lock);
     Context->UsbRunning = TRUE;
     ReleaseSRWLockExclusive(&Context->Lock);
+    // The controller charges on the cable; how full it is, it does not say.
+    PadPublishBattery(Context, BATTERY_UNKNOWN, TRUE);
     return WdfIoTargetStart(WdfUsbTargetPipeGetIoTarget(Context->InputPipe));
 }
 

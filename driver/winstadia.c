@@ -18,6 +18,7 @@
 #define STATUS_PIPE_RESETS_INDEX (STATUS_READER_FAILURES_INDEX + 4)
 #define STATUS_DEVICE_RESTARTS_INDEX (STATUS_PIPE_RESETS_INDEX + 4)
 #define STATUS_INPUT_REPORTS_INDEX (STATUS_DEVICE_RESTARTS_INDEX + 4)
+#define STATUS_BATTERY_INDEX (STATUS_INPUT_REPORTS_INDEX + 4)
 
 DRIVER_INITIALIZE DriverEntry;
 EVT_WDF_DRIVER_DEVICE_ADD EvtDeviceAdd;
@@ -69,15 +70,12 @@ NextChangedReport(PDEVICE_CONTEXT Context, PUCHAR Report)
     return 0;
 }
 
-VOID
-PadPublishControls(PDEVICE_CONTEXT Context, const UCHAR *Controls)
+// Hands reports with changes to the reads waiting for them. Taking the reads
+// under the lock keeps ReadReport from parking a request right after an
+// update, which would deliver it late. Caller holds the lock.
+static VOID
+CompletePendingReads(PDEVICE_CONTEXT Context)
 {
-    AcquireSRWLockExclusive(&Context->Lock);
-    Context->PendingReports |= PadChangedReports(Context->Controls, Controls);
-    RtlCopyMemory(Context->Controls, Controls, PAD_CONTROLS_MAX);
-
-    // Taking pending reads under the lock keeps ReadReport from parking a
-    // request right after this update, which would deliver it late.
     while (Context->PendingReports != 0) {
         UCHAR report[PAD_INPUT_REPORT_MAX];
         WDFREQUEST read;
@@ -88,6 +86,28 @@ PadPublishControls(PDEVICE_CONTEXT Context, const UCHAR *Controls)
         }
         length = NextChangedReport(Context, report);
         WdfRequestComplete(read, CopyToRequest(read, report, length));
+    }
+}
+
+VOID
+PadPublishControls(PDEVICE_CONTEXT Context, const UCHAR *Controls)
+{
+    AcquireSRWLockExclusive(&Context->Lock);
+    Context->PendingReports |= PadChangedReports(Context->Controls, Controls);
+    RtlCopyMemory(Context->Controls, Controls, PAD_CONTROLS_MAX);
+    CompletePendingReads(Context);
+    ReleaseSRWLockExclusive(&Context->Lock);
+}
+
+VOID
+PadPublishBattery(PDEVICE_CONTEXT Context, UCHAR Percent, BOOLEAN Wired)
+{
+    AcquireSRWLockExclusive(&Context->Lock);
+    if (Context->BatteryPercent != Percent || Context->BatteryWired != Wired) {
+        Context->BatteryPercent = Percent;
+        Context->BatteryWired = Wired;
+        Context->PendingReports |= PadBatteryReports;
+        CompletePendingReads(Context);
     }
     ReleaseSRWLockExclusive(&Context->Lock);
 }
@@ -176,7 +196,7 @@ GetFeature(PDEVICE_CONTEXT Context, WDFREQUEST Request)
     // writes that reached the controller, [27..30] USBD status of the last
     // reader failure, [31..34] reader failures, [35..38] pipe resets,
     // [39..42] device restarts asked for, [43..46] input reports received
-    // (all LE)
+    // (all LE), [47] battery percent (0xFF unknown), [48] wired
     AcquireSRWLockShared(&Context->Lock);
     report[1] = Context->RumbleFailed;
     RtlCopyMemory(report + 2, &Context->LastError, sizeof(NTSTATUS));
@@ -188,6 +208,8 @@ GetFeature(PDEVICE_CONTEXT Context, WDFREQUEST Request)
     RtlCopyMemory(report + STATUS_PIPE_RESETS_INDEX, &Context->PipeResets, sizeof(ULONG));
     RtlCopyMemory(report + STATUS_DEVICE_RESTARTS_INDEX, &Context->DeviceRestarts, sizeof(ULONG));
     RtlCopyMemory(report + STATUS_INPUT_REPORTS_INDEX, &Context->InputReports, sizeof(ULONG));
+    report[STATUS_BATTERY_INDEX] = Context->BatteryPercent;
+    report[STATUS_BATTERY_INDEX + 1] = Context->BatteryWired;
     ReleaseSRWLockShared(&Context->Lock);
     return CopyToRequest(Request, report, sizeof(report));
 }
@@ -336,6 +358,7 @@ EvtDeviceAdd(WDFDRIVER Driver, PWDFDEVICE_INIT DeviceInit)
     InitializeSRWLock(&context->Lock);
     InitializeSRWLock(&context->RumbleLock);
     RtlCopyMemory(context->Controls, PadIdleControls, PAD_CONTROLS_MAX);
+    context->BatteryPercent = BATTERY_UNKNOWN;
 
     WDF_WORKITEM_CONFIG_INIT(&workItemConfig, StadiaRumbleWorkItem);
     workItemConfig.AutomaticSerialization = FALSE;

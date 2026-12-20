@@ -50,6 +50,8 @@
 // class driver does.
 #define BLUETOOTH_READER_COUNT 2
 
+#define BATTERY_UNKNOWN 0xFF
+
 typedef struct _DEVICE_CONTEXT DEVICE_CONTEXT, *PDEVICE_CONTEXT;
 
 // How Stadia reports travel to and from the controller. Start and Stop follow
@@ -87,6 +89,10 @@ struct _DEVICE_CONTEXT {
     ULONG PendingReports;
     // Counts input reports, for pads that carry a counter in them.
     UCHAR ReportCounter;
+    // Charge of the controller in percent, BATTERY_UNKNOWN until a transport
+    // tells. Wired is set on USB, where the controller charges.
+    UCHAR BatteryPercent;
+    BOOLEAN BatteryWired;
 
     // Diagnostics, reported through the status feature report.
     UCHAR RawReport[RAW_REPORT_MAX];
@@ -135,6 +141,9 @@ struct _DEVICE_CONTEXT {
     WDFIOTARGET LowerDriver;
     BLUETOOTH_READER Readers[BLUETOOTH_READER_COUNT];
     WDFTIMER RetryTimer;
+    // Reads the charge Windows keeps on the Bluetooth device node.
+    WDFTIMER BatteryTimer;
+    WDFMEMORY BluetoothDeviceId;
     // Guarded by the lock.
     BOOLEAN Reading;
     // Rumble goes around the driver below, through a session with bthserv.
@@ -161,6 +170,8 @@ extern const UCHAR PadIdleControls[PAD_CONTROLS_MAX];
 // The input reports that carry controls, in the order reads pick up changes.
 extern const UCHAR PadInputReportIds[];
 extern const UCHAR PadInputReportCount;
+// Which of PadInputReportIds carry the battery state, as a mask.
+extern const ULONG PadBatteryReports;
 // Translates a Stadia input report into the pad's controls.
 VOID PadMapControls(const UCHAR *Stadia, UCHAR *Controls);
 // Which of PadInputReportIds differ between two control states, as a mask.
@@ -179,6 +190,8 @@ VOID PadPublishControls(PDEVICE_CONTEXT Context, const UCHAR *Controls);
 // Publishes all controls released and centered, for when input stops
 // arriving, so that games do not keep the last buttons held.
 VOID PadReleaseControls(PDEVICE_CONTEXT Context);
+// Publishes the battery state, if it changed or was not published yet.
+VOID PadPublishBattery(PDEVICE_CONTEXT Context, UCHAR Percent, BOOLEAN Wired);
 
 EVT_WDF_DEVICE_PREPARE_HARDWARE StadiaPrepareHardware;
 EVT_WDF_DEVICE_D0_ENTRY StadiaD0Entry;

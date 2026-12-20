@@ -61,7 +61,7 @@ foreach ($pad in 'xbox', 'ds4') {
     $dir = Join-Path $pkg $pad
     New-Item -ItemType Directory -Force $dir | Out-Null
     & link /nologo /DLL /NOIMPLIB /NOEXP /OUT:"$dir\winstadia.dll" $shared "$obj\$pad.obj" `
-        "$wdk\Lib\wdf\umdf\x64\$umdfVersion\WdfDriverStubUm.lib" ntdll.lib runtimeobject.lib ole32.lib
+        "$wdk\Lib\wdf\umdf\x64\$umdfVersion\WdfDriverStubUm.lib" ntdll.lib runtimeobject.lib ole32.lib cfgmgr32.lib
     if ($LASTEXITCODE) { throw "linking the $pad driver failed" }
     $inf = "$dir\winstadia-$pad.inf"
     Copy-Item "$PSScriptRoot\winstadia-$pad.inf" $inf

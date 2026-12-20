@@ -41,6 +41,14 @@
 #define RUMBLE_ENABLE_STRONG 0x02
 #define RUMBLE_MAGNITUDE_MAX 100
 
+// Battery input report: [1] connected (bit 7), charging (bit 4), power source
+// (bit 3..2: 0 USB, 1 alkaline, 2 rechargeable), level (bit 1..0: 0 empty to
+// 3 full). The real controller sends it now and then among its input.
+#define BATTERY_CONNECTED 0x80
+#define BATTERY_SOURCE_USB (0 << 2)
+#define BATTERY_SOURCE_RECHARGEABLE (2 << 2)
+#define BATTERY_LEVEL_FULL 3
+
 // Taken from an Xbox One S controller connected over Bluetooth.
 const UCHAR PadReportDescriptor[] = {
     0x05, 0x01,        // Usage Page (Generic Desktop)
@@ -208,8 +216,24 @@ const WCHAR PadProduct[] = L"Xbox Wireless Controller";
 
 const UCHAR PadIdleControls[PAD_CONTROLS_MAX] = {0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80};
 
-const UCHAR PadInputReportIds[] = {REPORT_ID_GAMEPAD, REPORT_ID_GUIDE};
+const UCHAR PadInputReportIds[] = {REPORT_ID_GAMEPAD, REPORT_ID_GUIDE, REPORT_ID_BATTERY};
 const UCHAR PadInputReportCount = ARRAYSIZE(PadInputReportIds);
+const ULONG PadBatteryReports = 1 << 2;
+
+// Wired, and for as long as the charge is unknown, it reads as powered by
+// USB; that is also what games saw before the driver knew better.
+static UCHAR
+BatteryState(PDEVICE_CONTEXT Context)
+{
+    UCHAR percent = Context->BatteryPercent;
+
+    if (Context->BatteryWired || percent == BATTERY_UNKNOWN) {
+        return BATTERY_CONNECTED | BATTERY_SOURCE_USB | BATTERY_LEVEL_FULL;
+    }
+    // Levels 0 to 3 stand for about 10, 40, 70 and 100 percent.
+    return BATTERY_CONNECTED | BATTERY_SOURCE_RECHARGEABLE |
+           (percent >= 85 ? 3 : percent >= 55 ? 2 : percent >= 25 ? 1 : 0);
+}
 
 static VOID
 PutUshort(UCHAR *Target, ULONG Value)
@@ -274,7 +298,7 @@ PadBuildInputReport(PDEVICE_CONTEXT Context, UCHAR ReportId, PUCHAR Report)
         Report[1] = Context->Controls[GUIDE_INDEX];
         return 2;
     case REPORT_ID_BATTERY:
-        Report[1] = 0xFF;
+        Report[1] = BatteryState(Context);
         return 2;
     default:
         return 0;

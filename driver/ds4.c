@@ -129,6 +129,14 @@ const UCHAR PadIdleControls[PAD_CONTROLS_MAX] = {0x80, 0x80, 0x80, 0x80, 0x08};
 
 const UCHAR PadInputReportIds[] = {REPORT_ID_INPUT};
 const UCHAR PadInputReportCount = ARRAYSIZE(PadInputReportIds);
+// The battery state travels in the input report.
+const ULONG PadBatteryReports = 1;
+
+// Battery byte of the input report: cable (bit 4) and level (bit 3..0), 0 to
+// 10 in tenths on battery, 11 for full on the cable.
+#define BATTERY_CABLE 0x10
+#define BATTERY_LEVEL_MAX 10
+#define BATTERY_LEVEL_FULL_ON_CABLE 11
 
 // Buttons map by position: A/B/X/Y to cross/circle/square/triangle, Options
 // and Menu to Share and Options, Stadia to PS, Capture to the touchpad click.
@@ -182,7 +190,11 @@ PadBuildInputReport(PDEVICE_CONTEXT Context, UCHAR ReportId, PUCHAR Report)
     Report[7] |= (UCHAR)(Context->ReportCounter << 2);
     Report[10] = (UCHAR)timestamp;
     Report[11] = (UCHAR)(timestamp >> 8);
-    Report[30] = 0x1B; // USB powered, battery full
+    if (Context->BatteryWired || Context->BatteryPercent == BATTERY_UNKNOWN) {
+        Report[30] = BATTERY_CABLE | BATTERY_LEVEL_FULL_ON_CABLE;
+    } else {
+        Report[30] = (UCHAR)min((Context->BatteryPercent + 5) / 10, BATTERY_LEVEL_MAX);
+    }
     Report[35] = 0x80; // no touch
     Report[39] = 0x80;
     Context->ReportCounter++;

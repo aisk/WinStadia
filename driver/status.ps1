@@ -75,7 +75,8 @@ function Open-Pad {
 # that report, [23..26] rumble writes that reached the controller, [27..30]
 # USBD status of the last USB reader failure, [31..34] reader failures,
 # [35..38] pipe resets, [39..42] device restarts, [43..46] input reports
-# received (all little endian).
+# received (all little endian), [47] battery percent (0xFF unknown), [48]
+# wired.
 function Read-Status($handle) {
     $report = New-Object byte[] $statusReportLength
     $report[0] = $statusReportId
@@ -93,6 +94,8 @@ function Read-Status($handle) {
         PipeResets     = [BitConverter]::ToUInt32($report, 35)
         DeviceRestarts = [BitConverter]::ToUInt32($report, 39)
         InputReports   = [BitConverter]::ToUInt32($report, 43)
+        Battery        = $report[47]
+        Wired          = $report[48] -ne 0
     }
 }
 
@@ -105,6 +108,9 @@ try {
     "Driver: $text"
     "Rumble writes: $($status.RumbleWrites)"
     "Input reports: $($status.InputReports)"
+    $battery = if ($status.Battery -le 100) { "$($status.Battery)%" } else { 'unknown' }
+    if ($status.Wired) { $battery += ', on the cable' }
+    "Battery: $battery"
     if ($status.ReaderFailures) {
         "USB reader failures: $($status.ReaderFailures), last USBD status 0x{0:X8}" -f $status.UsbdStatus
         "Recovered by pipe resets: $($status.PipeResets), device restarts: $($status.DeviceRestarts)"

@@ -5,15 +5,19 @@
 
 #include "winstadia.h"
 #include <hidport.h>
+#include <cfgmgr32.h>
 
 #define RETRY_DELAY_MS 500
 #define GATT_REOPEN_DELAY_MS 3000
 #define BLUETOOTH_ADDRESS_DIGITS 12
 // Room for any input report of the controller.
 #define READ_BUFFER_LEN 64
+#define BATTERY_POLL_FIRST_MS 1000
+#define BATTERY_POLL_MS 30000
 
 EVT_WDF_REQUEST_COMPLETION_ROUTINE EvtBluetoothReadComplete;
 EVT_WDF_TIMER EvtBluetoothRetryTimer;
+EVT_WDF_TIMER EvtBluetoothBatteryTimer;
 
 static VOID
 ReadFailed(PBLUETOOTH_READER Reader, NTSTATUS Status)
@@ -147,6 +151,55 @@ EvtBluetoothRetryTimer(WDFTIMER Timer)
 // it. It is private, without metadata; private-gatt.cpp calls it by vtable
 // slot and writes the characteristic with response.
 
+// The controller's battery service belongs to bthleenum, not to this stack.
+// Windows reads it and keeps the charge, the one its Bluetooth settings show,
+// on the device node this service node hangs off. The key has no name in the
+// SDK headers.
+VOID
+EvtBluetoothBatteryTimer(WDFTIMER Timer)
+{
+    static const DEVPROPKEY batteryKey = {
+        {0x104ea319, 0x6ee2, 0x4701, {0xbd, 0x47, 0x8d, 0xdb, 0xf4, 0x25, 0xbb, 0xe5}}, 2
+    };
+    PDEVICE_CONTEXT context = GetDeviceContext(WdfTimerGetParentObject(Timer));
+    DEVINST device;
+    DEVPROPTYPE type;
+    BYTE percent;
+    ULONG size = sizeof(percent);
+
+    if (CM_Locate_DevNodeW(&device, WdfMemoryGetBuffer(context->BluetoothDeviceId, NULL),
+                           CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS ||
+        CM_Get_DevNode_PropertyW(device, &batteryKey, &type, &percent, &size, 0) != CR_SUCCESS ||
+        type != DEVPROP_TYPE_BYTE || percent > 100) {
+        return;
+    }
+    PadPublishBattery(context, percent, FALSE);
+}
+
+static NTSTATUS
+GetParentId(WDFDEVICE Device, WDFMEMORY *Id)
+{
+    // DEVPKEY_Device_Parent, spelled out to need no INITGUID.
+    static const DEVPROPKEY parentKey = {
+        {0x4340a6c5, 0x93fa, 0x4706, {0x97, 0x2c, 0x7b, 0x64, 0x80, 0x08, 0xa5, 0xa7}}, 8
+    };
+    WDF_DEVICE_PROPERTY_DATA property;
+    WDF_OBJECT_ATTRIBUTES attributes;
+    DEVPROPTYPE type;
+    NTSTATUS status;
+
+    WDF_DEVICE_PROPERTY_DATA_INIT(&property, &parentKey);
+    WDF_OBJECT_ATTRIBUTES_INIT(&attributes);
+    attributes.ParentObject = Device;
+    status = WdfDeviceAllocAndQueryPropertyEx(Device, &property, NonPagedPoolNx, &attributes, Id, &type);
+    if (NT_SUCCESS(status) && type != DEVPROP_TYPE_STRING) {
+        WdfObjectDelete(*Id);
+        *Id = NULL;
+        status = STATUS_INVALID_PARAMETER;
+    }
+    return status;
+}
+
 static VOID
 CloseGattSession(PDEVICE_CONTEXT Context)
 {
@@ -273,6 +326,17 @@ BluetoothPrepareHardware(WDFDEVICE Device)
         return status;
     }
 
+    // Like rumble, the battery is a nicety: input works without it.
+    status = GetParentId(Device, &context->BluetoothDeviceId);
+    if (NT_SUCCESS(status)) {
+        WDF_TIMER_CONFIG_INIT_PERIODIC(&timerConfig, EvtBluetoothBatteryTimer, BATTERY_POLL_MS);
+        timerConfig.AutomaticSerialization = FALSE;
+        status = WdfTimerCreate(&timerConfig, &attributes, &context->BatteryTimer);
+    }
+    if (!NT_SUCCESS(status)) {
+        StadiaRecordError(context, status);
+    }
+
     // Only rumble needs the address, so input works without.
     status = GetBluetoothAddress(Device, &context->BluetoothAddress);
     if (!NT_SUCCESS(status)) {
@@ -296,6 +360,9 @@ BluetoothStart(PDEVICE_CONTEXT Context)
     ReleaseSRWLockExclusive(&Context->Lock);
     for (int i = 0; i < BLUETOOTH_READER_COUNT; i++) {
         SendRead(&Context->Readers[i]);
+    }
+    if (Context->BatteryTimer != NULL) {
+        WdfTimerStart(Context->BatteryTimer, WDF_REL_TIMEOUT_IN_MS(BATTERY_POLL_FIRST_MS));
     }
 
     // Do not open the private GATT client from the D0 entry callback. Opening
@@ -323,6 +390,9 @@ BluetoothStop(PDEVICE_CONTEXT Context)
 
     // A retry that slips in after this finds Reading cleared and does nothing.
     WdfTimerStop(Context->RetryTimer, TRUE);
+    if (Context->BatteryTimer != NULL) {
+        WdfTimerStop(Context->BatteryTimer, TRUE);
+    }
     WdfIoTargetStop(Context->LowerDriver, WdfIoTargetCancelSentIo);
 }
 
