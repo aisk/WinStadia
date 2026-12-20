@@ -171,8 +171,10 @@ PadBuildInputReport(PDEVICE_CONTEXT Context, UCHAR ReportId, PUCHAR Report)
     if (ReportId != REPORT_ID_INPUT) {
         return 0;
     }
-    // About 1 ms per report, in the 5.33 us units of the real pad.
-    USHORT timestamp = (USHORT)(Context->ReportCounter * 188);
+    // The time of the report, in the 5.33 us units of the real pad: 3 / 16
+    // of a microsecond. Reports only go out on changes, so the time is the
+    // clock's, not a count of reports.
+    USHORT timestamp = (USHORT)(GetTickCount64() * 1000 * 3 / 16);
 
     RtlZeroMemory(Report, INPUT_REPORT_LEN);
     Report[0] = REPORT_ID_INPUT;
