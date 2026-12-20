@@ -108,9 +108,16 @@ static_assert(sizeof(ServiceInfo) == 28, "service ABI");
 static_assert(sizeof(CharacteristicInfo) == 32, "characteristic ABI");
 
 // Its layout is not known; the list that holds one copies it out and the
-// read takes it back.
+// read takes it back. 128 bytes have been enough; the guard behind them tells
+// a larger structure, which would otherwise overrun the stack, from one that
+// fits.
+#define DESCRIPTOR_INFO_SIZE 128
+#define DESCRIPTOR_GUARD_SIZE 384
+#define DESCRIPTOR_GUARD_BYTE 0xA5
+
 struct DescriptorInfo {
-    alignas(16) BYTE Opaque[128];
+    alignas(16) BYTE Opaque[DESCRIPTOR_INFO_SIZE];
+    BYTE Guard[DESCRIPTOR_GUARD_SIZE];
 };
 
 struct PRIVATE_GATT_SESSION {
@@ -341,9 +348,15 @@ ReadReportReference(IInspectable *Discovery, IInspectable *Characteristic, const
     if (count != 1) {
         return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
     }
+    FillMemory(descriptor.Guard, sizeof(descriptor.Guard), DESCRIPTOR_GUARD_BYTE);
     hr = Call<UINT32, DescriptorInfo *>(list.Get(), LIST_GET_AT, 0, &descriptor);
     if (FAILED(hr)) {
         return hr;
+    }
+    for (BYTE guard : descriptor.Guard) {
+        if (guard != DESCRIPTOR_GUARD_BYTE) {
+            return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        }
     }
 
     operation.Reset();
