@@ -10,9 +10,7 @@ jobs:
   build:
     runs-on: windows-2025
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
 
@@ -33,15 +31,27 @@ jobs:
           name: WinStadia
           path: WinStadia.zip
 
+  # Only tags get the rights to attest and publish, pull requests never do.
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: windows-2025
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: WinStadia
+
       # Lets anyone check that the download was built here from this commit.
       - uses: actions/attest-build-provenance@v4
-        if: startsWith(github.ref, 'refs/tags/')
         with:
           subject-path: WinStadia.zip
 
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/')
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME WinStadia.zip --generate-notes
+        run: gh release create $env:GITHUB_REF_NAME WinStadia.zip --repo $env:GITHUB_REPOSITORY --generate-notes
