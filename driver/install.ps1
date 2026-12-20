@@ -9,6 +9,15 @@ param([ValidateSet('Xbox', 'DualShock4')][string]$Pad = 'Xbox', [switch]$Uninsta
 $ErrorActionPreference = 'Stop'
 Import-Module Microsoft.PowerShell.Security
 
+# The INF only has a models section for x64 Windows 11, so anywhere else
+# pnputil adds the package, matches nothing and still reports success.
+# PROCESSOR_ARCHITEW6432 is set when this runs in 32-bit PowerShell.
+$architecture = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+$build = [Environment]::OSVersion.Version.Build
+if (-not $Uninstall -and ($architecture -ne 'AMD64' -or $build -lt 22000)) {
+    throw "WinStadia needs 64-bit x64 Windows 11 (build 22000 or later), this is $architecture build $build"
+}
+
 # A release has the packages next to this script, a checkout has them in the
 # build output.
 $packages = Join-Path $PSScriptRoot 'pkg'
