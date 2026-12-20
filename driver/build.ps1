@@ -12,10 +12,16 @@ $umdfVersion = '2.31'
 if (-not (Test-Path $wdk)) {
     $wdkPackage = 'microsoft.windows.wdk.x64'
     $wdkPackageVersion = '10.0.26100.6584'
+    # The packageHash nuget.org publishes for this version, in hex.
+    $wdkPackageSha512 = '8E175D6819E1303AADDC656BDF64554ED691D0A1E66438D8D09093327D74390A64E3E01285708AF50034F6F05ACE9F278B5323BBCE2A3394865DF21F9F2389FA'
     $archive = Join-Path $root '.wdk\wdk.zip'
     New-Item -ItemType Directory -Force (Split-Path $archive) | Out-Null
     $ProgressPreference = 'SilentlyContinue'
     Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/$wdkPackage/$wdkPackageVersion/$wdkPackage.$wdkPackageVersion.nupkg" -OutFile $archive
+    if ((Get-FileHash $archive -Algorithm SHA512).Hash -ne $wdkPackageSha512) {
+        Remove-Item $archive
+        throw 'the downloaded WDK package does not match its known hash'
+    }
     Expand-Archive $archive (Join-Path $root '.wdk\wdk')
     Remove-Item $archive
 }
