@@ -307,6 +307,7 @@ EvtDeviceAdd(WDFDRIVER Driver, PWDFDEVICE_INIT DeviceInit)
     WDF_OBJECT_ATTRIBUTES attributes;
     WDF_IO_QUEUE_CONFIG queueConfig;
     WDF_WORKITEM_CONFIG workItemConfig;
+    WDF_TIMER_CONFIG timerConfig;
     WDFDEVICE device;
     WDFQUEUE queue;
     PDEVICE_CONTEXT context;
@@ -341,6 +342,13 @@ EvtDeviceAdd(WDFDRIVER Driver, PWDFDEVICE_INIT DeviceInit)
     WDF_OBJECT_ATTRIBUTES_INIT(&attributes);
     attributes.ParentObject = device;
     status = WdfWorkItemCreate(&workItemConfig, &attributes, &context->RumbleWorkItem);
+    if (!NT_SUCCESS(status)) {
+        return status;
+    }
+
+    WDF_TIMER_CONFIG_INIT(&timerConfig, StadiaRumbleRetryTimer);
+    timerConfig.AutomaticSerialization = FALSE;
+    status = WdfTimerCreate(&timerConfig, &attributes, &context->RumbleRetryTimer);
     if (!NT_SUCCESS(status)) {
         return status;
     }

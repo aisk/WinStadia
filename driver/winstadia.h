@@ -110,6 +110,11 @@ struct _DEVICE_CONTEXT {
     UCHAR RumbleSentStrong;
     UCHAR RumbleSentWeak;
     WDFWORKITEM RumbleWorkItem;
+    // Queues the work item again after a failed write, so that a value games
+    // ask for only once, like stopping the motors, still reaches the
+    // controller. Writes happen only while Active is set, guarded by the lock.
+    WDFTIMER RumbleRetryTimer;
+    BOOLEAN RumbleActive;
     // Serializes the writes, and with them the transport's SendOutputReport.
     SRWLOCK RumbleLock;
 
@@ -183,4 +188,5 @@ EVT_WDF_DEVICE_D0_EXIT StadiaD0Exit;
 VOID StadiaInputReport(PDEVICE_CONTEXT Context, const UCHAR *Report, size_t Length);
 VOID StadiaSetRumble(PDEVICE_CONTEXT Context, UCHAR Strong, UCHAR Weak);
 EVT_WDF_WORKITEM StadiaRumbleWorkItem;
+EVT_WDF_TIMER StadiaRumbleRetryTimer;
 VOID StadiaRecordError(PDEVICE_CONTEXT Context, NTSTATUS Status);

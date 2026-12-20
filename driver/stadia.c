@@ -4,6 +4,9 @@
 
 #include "winstadia.h"
 
+// Between a failed rumble write and the next attempt.
+#define RUMBLE_RETRY_DELAY_MS 1000
+
 VOID
 StadiaRecordError(PDEVICE_CONTEXT Context, NTSTATUS Status)
 {
@@ -48,7 +51,8 @@ StadiaSetRumble(PDEVICE_CONTEXT Context, UCHAR Strong, UCHAR Weak)
 }
 
 // Writes the motor speeds until the controller has those asked for. After a
-// failure it gives up; the next request from above tries again.
+// failure it tries again a little later, since games often ask for a value
+// only once, stopping the motors above all.
 VOID
 StadiaRumbleWorkItem(WDFWORKITEM WorkItem)
 {
@@ -64,7 +68,8 @@ StadiaRumbleWorkItem(WDFWORKITEM WorkItem)
         AcquireSRWLockShared(&context->Lock);
         strong = context->RumbleStrong;
         weak = context->RumbleWeak;
-        changed = strong != context->RumbleSentStrong || weak != context->RumbleSentWeak;
+        changed = context->RumbleActive &&
+                  (strong != context->RumbleSentStrong || weak != context->RumbleSentWeak);
         ReleaseSRWLockShared(&context->Lock);
         if (!changed) {
             break;
@@ -86,6 +91,16 @@ StadiaRumbleWorkItem(WDFWORKITEM WorkItem)
         ReleaseSRWLockExclusive(&context->Lock);
     }
     ReleaseSRWLockExclusive(&context->RumbleLock);
+
+    if (!NT_SUCCESS(status)) {
+        WdfTimerStart(context->RumbleRetryTimer, WDF_REL_TIMEOUT_IN_MS(RUMBLE_RETRY_DELAY_MS));
+    }
+}
+
+VOID
+StadiaRumbleRetryTimer(WDFTIMER Timer)
+{
+    WdfWorkItemEnqueue(GetDeviceContext(WdfTimerGetParentObject(Timer))->RumbleWorkItem);
 }
 
 NTSTATUS
@@ -110,6 +125,7 @@ StadiaD0Entry(WDFDEVICE Device, WDF_POWER_DEVICE_STATE PreviousState)
     context->RumbleWeak = 0;
     context->RumbleSentStrong = 0;
     context->RumbleSentWeak = 0;
+    context->RumbleActive = TRUE;
     ReleaseSRWLockExclusive(&context->Lock);
 
     return context->Transport->Start(context);
@@ -125,6 +141,15 @@ StadiaD0Exit(WDFDEVICE Device, WDF_POWER_DEVICE_STATE TargetState)
     // Fails harmlessly when the controller is already gone.
     StadiaSetRumble(context, 0, 0);
     WdfWorkItemFlush(context->RumbleWorkItem);
+
+    // No writes from here on: a retry or a game's request that slips in
+    // finds the motors inactive.
+    AcquireSRWLockExclusive(&context->Lock);
+    context->RumbleActive = FALSE;
+    ReleaseSRWLockExclusive(&context->Lock);
+    WdfTimerStop(context->RumbleRetryTimer, TRUE);
+    WdfWorkItemFlush(context->RumbleWorkItem);
+
     context->Transport->Stop(context);
     return STATUS_SUCCESS;
 }
