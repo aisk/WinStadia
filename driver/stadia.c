@@ -151,5 +151,9 @@ StadiaD0Exit(WDFDEVICE Device, WDF_POWER_DEVICE_STATE TargetState)
     WdfWorkItemFlush(context->RumbleWorkItem);
 
     context->Transport->Stop(context);
+
+    // Games must not keep seeing the last buttons held while no input
+    // arrives.
+    PadReleaseControls(context);
     return STATUS_SUCCESS;
 }

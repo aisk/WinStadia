@@ -31,6 +31,10 @@ ReadFailed(PBLUETOOTH_READER Reader, NTSTATUS Status)
     ReleaseSRWLockExclusive(&context->Lock);
 
     if (retry) {
+        // Input stopped for a reason other than our own stop, such as the
+        // controller going away: games must not keep seeing the buttons it
+        // last reported as held.
+        PadReleaseControls(context);
         WdfTimerStart(context->RetryTimer, WDF_REL_TIMEOUT_IN_MS(RETRY_DELAY_MS));
     }
 }
