@@ -47,7 +47,7 @@ Copy-Item "$wdk\Include\$sdkVersion\km\hidport.h" $obj
 $minor = $umdfVersion.Split('.')[1]
 $common = 'winstadia.c', 'stadia.c', 'usb.c', 'bluetooth.c' | ForEach-Object { "$PSScriptRoot\$_" }
 & cl /nologo /W4 /O2 /MT /EHsc /std:c++17 /c /D UNICODE /D _UNICODE /D _WIN32_WINNT=0x0A00 /Fo"$obj\private-gatt.obj" "$PSScriptRoot\private-gatt.cpp"
-if ($LASTEXITCODE) { throw 'private GATT probe compiling failed' }
+if ($LASTEXITCODE) { throw 'compiling the private GATT client failed' }
 & cl /nologo /W4 /O2 /MT /c /std:c17 `
     /D UMDF_VERSION_MAJOR=2 /D UMDF_VERSION_MINOR=$minor /D UMDF_USING_NTSTATUS `
     /D UNICODE /D _UNICODE /D _WIN32_WINNT=0x0A00 `
