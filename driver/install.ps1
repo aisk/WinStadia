@@ -26,9 +26,9 @@ $admin = [Security.Principal.WindowsBuiltInRole]::Administrator
 if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole($admin)) {
     $arguments = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Pad', $Pad
     if ($Uninstall) { $arguments += '-Uninstall' }
-    Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList $arguments
+    $elevated = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList $arguments
     Get-Content $log
-    return
+    exit $elevated.ExitCode
 }
 
 # Driver packages of this driver in the driver store, whatever their version
@@ -76,6 +76,7 @@ function Add-Signature {
     $cert.Thumbprint
 }
 
+$failed = $false
 Start-Transcript $log -Force | Out-Null
 try {
     if ($Uninstall) {
@@ -113,6 +114,8 @@ try {
     }
 } catch {
     "FAILED: $_"
+    $failed = $true
 } finally {
     Stop-Transcript | Out-Null
 }
+if ($failed) { exit 1 }
